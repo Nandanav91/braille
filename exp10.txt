@@ -1,0 +1,114 @@
+//Nandana V 246
+//ftp server
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+
+#define PORT 5000
+#define BUFFER_SIZE 1024
+
+void handle_client(int client_socket) {
+    char filename[BUFFER_SIZE];
+    char buffer[BUFFER_SIZE];
+    FILE *fp;
+
+    int pid = getpid();
+
+    // Receive filename
+    read(client_socket, filename, BUFFER_SIZE);
+
+    fp = fopen(filename, "r");
+
+    if (fp == NULL) {
+        sprintf(buffer, "PID: %d\nFile not found\n", pid);
+        write(client_socket, buffer, strlen(buffer));
+    } else {
+        sprintf(buffer, "PID: %d\nFile content:\n", pid);
+        write(client_socket, buffer, strlen(buffer));
+
+        while (fgets(buffer, BUFFER_SIZE, fp) != NULL) {
+            write(client_socket, buffer, strlen(buffer));
+        }
+
+        fclose(fp);
+    }
+
+    close(client_socket);
+    exit(0);
+}
+
+int main() {
+    int server_fd, client_socket;
+    struct sockaddr_in address;
+    int addrlen = sizeof(address);
+
+    server_fd = socket(AF_INET, SOCK_STREAM, 0);
+
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = INADDR_ANY;
+    address.sin_port = htons(PORT);
+
+    bind(server_fd, (struct sockaddr *)&address, sizeof(address));
+    listen(server_fd, 5);
+
+    printf("Server started...\n");
+
+    while (1) {
+        client_socket = accept(server_fd, (struct sockaddr *)&address, (socklen_t*)&addrlen);
+
+        if (fork() == 0) {
+            close(server_fd);
+            handle_client(client_socket);
+        }
+
+        close(client_socket);
+    }
+
+    return 0;
+}
+
+
+//ftp client
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+
+#define PORT 5000
+#define BUFFER_SIZE 1024
+
+int main() {
+    int sock;
+    struct sockaddr_in serv_addr;
+    char filename[BUFFER_SIZE];
+    char buffer[BUFFER_SIZE];
+
+    sock = socket(AF_INET, SOCK_STREAM, 0);
+
+    serv_addr.sin_family = AF_INET;
+    serv_addr.sin_port = htons(PORT);
+    inet_pton(AF_INET, "127.0.0.1", &serv_addr.sin_addr);
+
+    connect(sock, (struct sockaddr *)&serv_addr, sizeof(serv_addr));
+
+    printf("Enter filename: ");
+    scanf("%s", filename);
+
+    write(sock, filename, strlen(filename));
+
+    while (1) {
+        int bytes = read(sock, buffer, BUFFER_SIZE - 1);
+        if (bytes <= 0) break;
+
+        buffer[bytes] = '\0';
+        printf("%s", buffer);
+    }
+
+    close(sock);
+    return 0;
+}
